@@ -215,14 +215,35 @@ docker compose exec -T postgres psql -U bounzy_owner -d bounzy -c "UPDATE \"User
 Ausgelegt auf viele Server: links Schnellansichten (Alle, Favoriten, Zuletzt verwendet, Nicht erreichbar),
 der Ordnerbaum mit Zählern (bei mehreren Mandanten mit dem Mandanten als oberster Ebene) und die häufigsten
 Tags; rechts eine kompakte Liste, gruppiert und einklappbar nach Ordner, mit Erreichbarkeit samt Antwortzeit
-und letzter Nutzung. „Kacheln“ schaltet auf die Kartenansicht um (pro Browser gemerkt).
+und letzter Nutzung. „Kacheln“ schaltet auf die Kartenansicht um.
 
 - **Suche**: `/` springt hinein, Tippen filtert sofort, ↑↓ wählt, Enter verbindet, Umschalt+Enter öffnet
   randlos in neuem Fenster.
 - **Mehrfachauswahl**: Häkchen setzen, dann „Als Tabs öffnen“, „Nebeneinander“ (Kacheln) oder bei SSH/Telnet
   „Parallele Eingabe“ – höchstens 12 auf einmal. „Alle öffnen“ an einer Ordnergruppe öffnet deren Server.
 
+- **Ansicht anpassen** (Knopf „Ansicht“, gespeichert je Benutzer, auf allen Geräten gleich): gruppieren nach
+  Ordner, Tag, Protokoll, Gateway oder gar nicht; sortieren nach Name, Host, zuletzt verwendet, Antwortzeit
+  oder eigener Reihenfolge (auch per Klick auf die Spaltenüberschrift); Spalten Host, Protokoll, Tags,
+  Ordner, Gateway, Antwortzeit, Zuletzt wählen; Darstellung normal oder kompakt; auf Wunsch volle
+  Fensterbreite. Reicht der Platz nicht, blendet die Liste die zuletzt gewählten Spalten zuerst aus.
+  Eingeklappte Gruppen bleiben eingeklappt.
+- **Schnell bearbeiten** (mit Verwaltungsrecht): ⋯ › „Bearbeiten …“ oder F2 auf dem gewählten Treffer der
+  Suche – Name, Host, Port, Ordner und Tags direkt in der Übersicht; „Alle Einstellungen“ führt zum Formular.
+  Mehrere ausgewählte: „Bearbeiten …“ verschiebt sie in einen Ordner und ergänzt Tags. Fehlende Ordner
+  werden angelegt. Jede Änderung steht im Audit-Log.
+- **Ziehen und Ablegen** (Listenansicht, mit Verwaltungsrecht): Zeile – oder alle ausgewählten – auf eine
+  Ordnergruppe oder einen Ordner im Baum links ziehen verschiebt sie dorthin (nur innerhalb des Mandanten).
+  Bei „eigener Reihenfolge“ legt das Ablegen auf einer Zeile die Position fest; per Tastatur in der Suche
+  mit Alt+↑/↓.
+
 ![Übersicht](screenshots/uebersicht-liste.png)
+
+![Ansicht anpassen](screenshots/uebersicht-ansicht.png)
+
+![Schnell bearbeiten](screenshots/uebersicht-bearbeiten.png)
+
+![Kompakt, volle Breite, nach Tag gruppiert](screenshots/uebersicht-kompakt.png)
 
 ## Remote-Sitzungen
 
@@ -834,47 +855,3 @@ BOUNZY_MODE=gateway BOUNZY_GATEWAY_LINK=1 BOUNZY_URL=https://bounzy.example.de B
   „Unbekannter Host“). Erscheint im Audit-Log statt der Client-IP eine NetBird-Adresse (`100.x.y.z`),
   den NetBird-Bereich vertrauen: `BOUNZY_TRUSTED_PROXIES=private_ranges 100.64.0.0/10`, danach
   `bounzy restart` (LXC) bzw. `docker compose up -d` (Compose).
-
-## Website bounzy.de
-
-Die Produkt-Website liegt unter `website/` (statisches HTML/CSS, Schriften lokal, keine Tracker).
-`website/build.sh` setzt sie mit den Screenshots aus `docs/screenshots`, `install/lxc.sh`, `compose.yml`
-und Prüfsummen zusammen und prüft alle Verweise; lokal ansehen: `website/build.sh --draft` und
-`website/dist` mit einem beliebigen Webserver ausliefern. Jedes Release enthält die fertige Website als
-`bounzy-website.tar.gz` (mit Platzhaltern für Impressum und Datenschutz).
-
-### Eigener Webserver als Proxmox-LXC (empfohlen)
-
-Auf dem Proxmox-Host:
-
-```bash
-BOUNZY_MODE=website bash -c "$(curl -fsSL https://github.com/florianwilde/bounzy/releases/latest/download/lxc.sh)"
-```
-
-Legt einen kleinen unprivilegierten Debian-13-Container an (1 Kern, 256 MB RAM, 2 GB; VLAN wird wie bei
-der Zentrale abgefragt) und installiert darin **Caddy auf Port 80** – nur HTTP, ohne Zugriffsprotokolle,
-mit strengen Sicherheits-Headern (CSP, kein Framing, kein `Server`-Header), Admin-API aus. TLS macht der
-Reverse Proxy davor:
-
-1. **Impressum und Datenschutz** im Container anlegen (HTML-Absätze, Vorlage `*.html.beispiel`):
-   `/etc/bounzy-website/impressum.html` und `/etc/bounzy-website/datenschutz.html`, dann
-   `pct exec <CTID> -- /usr/local/bin/bounzy-website apply`. Die Angaben ersetzen die Platzhalter und
-   bleiben bei Updates erhalten; sie liegen nur im Container, nicht im Repository.
-2. **Reverse Proxy** (NetBird, NPM …): `bounzy.de` (und ggf. `www.bounzy.de`) → `http://<IP des Containers>:80`.
-   Bei gehostetem NetBird diesen in der Datenschutzerklärung als Auftragsverarbeiter nennen.
-3. Prüfen: `pct exec <CTID> -- /usr/local/bin/bounzy-website status` (Version, Caddy, offene Platzhalter).
-
-Updates kommen täglich automatisch aus dem neuesten Release (`bounzy-website-update.timer`, Prüfsumme;
-gleiche Version = nichts zu tun); sofort: `bounzy-website update`. Die letzten drei Stände bleiben unter
-`/var/www/bounzy/releases`. Eigener Spiegel: `BOUNZY_RELEASE_BASE` in `/etc/bounzy-website/update.env`.
-
-### Alternative: GitHub Pages
-
-1. Impressum und Datenschutz in `website/` ausfüllen (der Bau bricht ab, solange Platzhalter drin sind).
-2. Repository › Settings › Pages: Quelle „GitHub Actions“, Custom Domain `bounzy.de`, HTTPS erzwingen.
-3. DNS: `bounzy.de` per A/AAAA auf die GitHub-Pages-Adressen bzw. `www` per CNAME.
-4. Actions › „Website bounzy.de“ › Run workflow.
-5. Den Absatz „Hosting“ in `website/datenschutz.html` auf GitHub Pages anpassen.
-
-`install/lxc.sh` lädt das Release-Archiv von GitHub-Releases – dafür muss das Repository bzw. das Release
-öffentlich abrufbar sein.
